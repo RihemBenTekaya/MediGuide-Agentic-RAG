@@ -2,7 +2,7 @@
 
 One LangGraph agent that chooses its tools, chains them, remembers the conversation and cites its sources.
 It has the document tool; the SQL and web tools are being added (contract in `agentic/tools/base.py`).
-It does not have the emergency detection of the classic app yet, so treat it as a development version.
+
 
 ```bash
 pip install -r requirements.txt

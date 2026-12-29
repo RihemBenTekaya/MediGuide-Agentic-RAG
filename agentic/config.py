@@ -1,4 +1,4 @@
-"""Central settings. Every value can be overridden in a .env file (see .env.example)."""
+"""Central settings. Every value can be overridden in a .env file (REFLECTION=false, TOP_K=3...)."""
 
 import os
 from dataclasses import dataclass, fields, replace
@@ -28,6 +28,10 @@ class Settings:
     max_agent_steps: int = 4                # tool-calling turns per question
     max_llm_calls: int = 12                 # hard budget per question
 
+    # Reflection
+    reflection: bool = True                 # a second look at every answer before it is shown
+    max_reviews: int = 2                    # reviews per question (so at most one correction)
+
     # Paths
     chunks_path: str = str(ROOT / "data" / "processed" / "chunks.json")
     chroma_dir: str = str(ROOT / "chroma_db")
@@ -44,5 +48,6 @@ class Settings:
         for item in fields(cls):
             raw = os.getenv(item.name.upper())
             if raw:
-                values[item.name] = type(item.default)(raw)
+                kind = type(item.default)       # bool("false") is True, so booleans are read by hand
+                values[item.name] = raw.strip().lower() in ("1", "true", "yes") if kind is bool else kind(raw)
         return replace(cls(**values), **overrides)
