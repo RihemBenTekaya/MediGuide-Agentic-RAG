@@ -1,8 +1,12 @@
 """One agent with tools, as a LangGraph state graph.
 
+    start -> finalize                 input guardrail: emergency, prompt injection...
     start -> agent <-> tools          the model chooses the tools and may chain them
-             agent -> push_back       it tried to answer without searching
+             agent -> push_back       it tried to answer without searching, or found nothing: try again
              agent -> answer          step limit reached, or an empty reply
+             ... -> review            reflection: is the answer grounded, safe and complete?
+             review -> revise         no: rewrite it, then review it again
+             review -> agent          incomplete: search again with a better query
              ... -> finalize          citations checked, conversation memory updated
 """
 
@@ -17,9 +21,9 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langgraph.graph import END, START, StateGraph
 
-from .. import prompts
+from .. import guardrails, prompts
 from ..config import Settings
-from ..llm import LLMClient, parse_json, text_of
+from ..llm import LLMClient, as_bool, parse_json, text_of
 from ..tools.base import number_sources
 
 HISTORY_MESSAGES = 6
@@ -90,6 +94,11 @@ class AgentState(TypedDict, total=False):
     searches: int
     steps: int
     pushed_back: bool
+    reformulated: bool
+    reviews: int
+    problem: str                                # what the last review found
+    next: str                                   # where the review sends the answer
+    unverified: bool
     status: str
     draft: str
     answer: str
@@ -106,6 +115,7 @@ def detect_language(text: str) -> str:
 def evidence_block(numbered: list) -> str:
     """`numbered` is a list of (citation number, source)."""
     body = "\n\n".join(f"[{n}] ({s['type']}) {s['title']}\n{s['content']}" for n, s in numbered)
+    body = re.sub(r"</?(evidence|answer)>", "", body, flags=re.IGNORECASE)      # a web page cannot close the block
     return f"<evidence>\n{body or '(nothing found)'}\n</evidence>"
 
 
@@ -125,13 +135,16 @@ def _recover_tool_call(reply: AIMessage) -> AIMessage:
 
 
 def start(state: AgentState, config: RunnableConfig):
+    blocked = guardrails.check_question(state["question"])
+    events = [_context(config).event("guardrail", "question_stopped", reason=blocked)] if blocked else []
     messages = [SystemMessage(prompts.AGENT)]
     for past in (state.get("history") or [])[-HISTORY_MESSAGES:]:
         kind = HumanMessage if past["role"] == "user" else AIMessage
         messages.append(kind(past["content"]))
     messages.append(HumanMessage(state["question"]))
     return {"messages": messages, "sources": [], "searches": 0, "steps": 0, "pushed_back": False,
-            "status": "ok", "draft": "", "answer": "", "trace": []}
+            "reformulated": False, "reviews": 0, "problem": "", "next": "", "unverified": False,
+            "status": blocked or "ok", "draft": "", "answer": "", "trace": events}
 
 
 def agent(state: AgentState, config: RunnableConfig):
@@ -179,9 +192,14 @@ def tools(state: AgentState, config: RunnableConfig):
 
 def push_back(state: AgentState, config: RunnableConfig):
     ctx = _context(config)
-    reminder = HumanMessage("You have no evidence yet. Call a tool before answering.")
-    return {"messages": state["messages"] + [reminder], "pushed_back": True,
-            "trace": state["trace"] + [ctx.event("agent", "answer_without_search_rejected")]}
+    if state["searches"]:
+        text, flag, action = ("Nothing was found. Reformulate: search again with other words, or with another tool.",
+                              "reformulated", "reformulation_requested")
+    else:
+        text, flag, action = ("You have no evidence yet. Call a tool before answering.",
+                              "pushed_back", "answer_without_search_rejected")
+    return {"messages": state["messages"] + [HumanMessage(text)], flag: True,
+            "trace": state["trace"] + [ctx.event("agent", action)]}
 
 
 def answer(state: AgentState, config: RunnableConfig):
@@ -194,11 +212,51 @@ def answer(state: AgentState, config: RunnableConfig):
     return {"draft": draft, "trace": state["trace"] + [ctx.event("answer", "written")]}
 
 
+def _review_request(state: AgentState) -> str:
+    return (f"Question: {state['question']}\n\n{evidence_block(list(enumerate(state['sources'], 1)))}\n\n"
+            f"<answer>\n{state['draft']}\n</answer>")
+
+
+def review(state: AgentState, config: RunnableConfig):
+    """Reflection: judge the draft, then decide what happens to it."""
+    ctx = _context(config)
+    count = state["reviews"] + 1
+    verdict = ctx.llm.json(prompts.REVIEW, _review_request(state), "review", default={})
+    grounded, safe, complete = (as_bool(verdict.get(key), True) for key in ("grounded", "safe", "complete"))
+    problem, query = str(verdict.get("problem") or ""), str(verdict.get("better_query") or "")
+    again = count < ctx.settings.max_reviews
+    update = {"reviews": count, "problem": problem, "next": "finalize"}
+
+    if not (grounded and safe):
+        if again and ctx.llm.calls_left() >= 2:         # one call to rewrite, one to review again
+            update["next"] = "revise"
+        elif not safe:
+            update["status"] = "unsafe"
+        else:
+            update["unverified"] = True
+    elif not complete and again and ctx.llm.calls_left() >= 3 and state["steps"] < ctx.settings.max_agent_steps:
+        hint = f"Part of the question is not answered yet. {problem} Search again" + (f": {query}" if query else ".")
+        update.update(next="agent", draft="", messages=state["messages"] + [HumanMessage(hint)])
+
+    event = ctx.event("review", "checked" if verdict else "unreadable", grounded=grounded, safe=safe,
+                      complete=complete, problem=problem, next=update["next"])
+    return {**update, "trace": state["trace"] + [event]}
+
+
+def revise(state: AgentState, config: RunnableConfig):
+    ctx = _context(config)
+    request = f"{_review_request(state)}\n\nProblem to fix: {state['problem'] or 'unsupported or unsafe statement'}"
+    draft = ctx.llm.chat(prompts.REVISE, request, "revise")
+    return {"draft": draft or state["draft"], "trace": state["trace"] + [ctx.event("review", "answer_rewritten")]}
+
+
 def finalize(state: AgentState, config: RunnableConfig):
     ctx = _context(config)
     status, language = state["status"], detect_language(state["question"])
     if status == "out_of_scope":
         reply = OUT_OF_SCOPE[language]
+    elif status in guardrails.MESSAGES:
+        reply = guardrails.MESSAGES[status][language]
     elif status == "no_result" or not state["draft"]:
         status, reply = "no_result", NOT_FOUND[language]
         # A broken source (missing index, no network) must not look like "nothing exists".
@@ -212,6 +270,10 @@ def finalize(state: AgentState, config: RunnableConfig):
                        state["draft"])
     remembered = [{"role": "user", "content": state["question"]},
                   {"role": "assistant", "content": reply[:600]}]
+    if status in ("blocked", "too_long"):       # never replay these to the model in the next questions
+        remembered = []
+    if status == "ok" and state["unverified"]:
+        reply += "\n\n" + guardrails.UNVERIFIED[language]
     if status == "ok":
         reply += "\n\n" + DISCLAIMER[language]
     return {"answer": reply, "status": status, "history": remembered,
@@ -223,11 +285,18 @@ def _after_agent(state: AgentState, config: RunnableConfig):
     room = state["steps"] < ctx.settings.max_agent_steps and ctx.llm.calls_left() > 1
     if state["messages"][-1].tool_calls:
         return "tools" if room else "answer"
-    if state["status"] == "out_of_scope" or state["draft"]:
+    if state["status"] == "out_of_scope":
         return "finalize"
-    if not state["searches"] and not state["pushed_back"] and room:
+    if state["draft"]:
+        return _review_or_finalize(state, config)
+    if room and not state["sources"] and not state["reformulated" if state["searches"] else "pushed_back"]:
         return "push_back"
     return "answer"
+
+
+def _review_or_finalize(state: AgentState, config: RunnableConfig):
+    ctx = _context(config)
+    return "review" if state["draft"] and ctx.settings.reflection and ctx.llm.calls_left() >= 1 else "finalize"
 
 
 def _after_tools(state: AgentState, config: RunnableConfig):
@@ -237,13 +306,16 @@ def _after_tools(state: AgentState, config: RunnableConfig):
 def build_agent_graph(checkpointer=None):
     graph = StateGraph(AgentState)
     for name, node in [("start", start), ("agent", agent), ("tools", tools), ("push_back", push_back),
-                       ("answer", answer), ("finalize", finalize)]:
+                       ("answer", answer), ("review", review), ("revise", revise), ("finalize", finalize)]:
         graph.add_node(name, node)
     graph.add_edge(START, "start")
-    graph.add_edge("start", "agent")
-    graph.add_conditional_edges("agent", _after_agent, ["tools", "push_back", "answer", "finalize"])
+    graph.add_conditional_edges("start", lambda s: "agent" if s["status"] == "ok" else "finalize",
+                                ["agent", "finalize"])
+    graph.add_conditional_edges("agent", _after_agent, ["tools", "push_back", "answer", "review", "finalize"])
     graph.add_conditional_edges("tools", _after_tools, ["agent", "answer"])
     graph.add_edge("push_back", "agent")
-    graph.add_edge("answer", "finalize")
+    graph.add_conditional_edges("answer", _review_or_finalize, ["review", "finalize"])
+    graph.add_conditional_edges("review", lambda s: s["next"], ["revise", "agent", "finalize"])
+    graph.add_edge("revise", "review")
     graph.add_edge("finalize", END)
     return graph.compile(checkpointer=checkpointer)

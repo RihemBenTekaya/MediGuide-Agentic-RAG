@@ -17,7 +17,8 @@ ALL = {kind: fake_tool(kind) for kind in ("documents", "sql", "web")}
 
 
 def make(llm, tools=ALL, **settings):
-    return MediGuideAssistant(Settings(**settings), llm=llm, tools=tools)
+    # Reflection has its own tests in test_guardrails.py: off here, so the call counts stay simple.
+    return MediGuideAssistant(Settings(**{"reflection": False, **settings}), llm=llm, tools=tools)
 
 
 def test_searches_then_answers_with_sources():

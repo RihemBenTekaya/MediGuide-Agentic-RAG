@@ -16,13 +16,15 @@ def call(name: str, query: str) -> AIMessage:
 
 
 class FakeLLM(BaseChatModel):
-    """`agent` and `answer` are lists of replies, used in order (the last one repeats)."""
+    """`agent`, `answer`, `review` and `revise` are lists of replies, used in order (the last one repeats)."""
 
     script: Any = None
     log: list = []
 
-    def __init__(self, agent=("Grounded answer [1].",), answer=("Written from evidence [1].",)):
-        super().__init__(script={"AGENT": list(agent), "ANSWER": list(answer)}, log=[])
+    def __init__(self, agent=("Grounded answer [1].",), answer=("Written from evidence [1].",),
+                 review=("{}",), revise=("Corrected answer [1].",)):
+        super().__init__(script={"AGENT": list(agent), "ANSWER": list(answer),
+                                 "REVIEW": list(review), "REVISE": list(revise)}, log=[])
 
     @property
     def _llm_type(self) -> str:
