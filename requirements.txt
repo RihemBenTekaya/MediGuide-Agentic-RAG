@@ -16,9 +16,15 @@ rank-bm25>=0.2.2
 
 # LLM Integration
 groq>=0.4.0
-langchain>=0.1.0
+langchain>=1.0
+langgraph>=1.0
+langchain-ollama>=1.0
 langchain-community>=0.0.10
-langchain-groq>=0.0.1
+langchain-groq>=1.0
+
+# Agent tools and tests
+ddgs>=9.0
+pytest>=8
 
 # Web Interface
 streamlit>=1.28.0

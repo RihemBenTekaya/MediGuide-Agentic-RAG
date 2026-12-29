@@ -43,7 +43,7 @@ def main():
     # Encode documents with smaller batch size for CPU
     print(f"\n⚡ Encoding {len(chunks)} chunks with batch_size=16...")
     embeddings = embedder.encode_documents(
-        chunks, 
+        [chunk['content'] for chunk in chunks],  # text only, not the whole dict
         batch_size=16,  # Smaller batch = slower but more reliable on CPU
         show_progress=True
     )

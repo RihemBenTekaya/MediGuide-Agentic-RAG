@@ -1,3 +1,19 @@
+## Agent version (in progress)
+
+One LangGraph agent that chooses its tools, chains them, remembers the conversation and cites its sources.
+It has the document tool; the SQL and web tools are being added (contract in `agentic/tools/base.py`).
+It does not have the emergency detection of the classic app yet, so treat it as a development version.
+
+```bash
+pip install -r requirements.txt
+ollama pull llama3.1:8b
+python scripts/build_index.py     # downloads MedQuAD and the embedding model, once
+python scripts/ask.py             # chat in the terminal; shows each step, sources and token counts
+python -m pytest                  # runs without any model
+```
+
+---
+
 # 🏥 MediGuide - Multilingual Medical RAG Assistant
 
 **MediGuide** is an intelligent, multilingual medical information assistant powered by Retrieval-Augmented Generation (RAG). It provides patient-friendly medical information in English and French, using the MedQuAD dataset and cross-lingual semantic search.

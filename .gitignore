@@ -41,3 +41,7 @@ Thumbs.db
 
 # Notebooks
 .ipynb_checkpoints/
+
+# Tests and agent logs
+.pytest_cache/
+logs/
