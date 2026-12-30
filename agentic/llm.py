@@ -26,6 +26,7 @@ def build_chat_model(settings: Settings, model: Optional[str] = None) -> BaseCha
             num_predict=settings.max_tokens,
             num_ctx=settings.num_ctx,
             base_url=settings.ollama_url,
+            keep_alive=settings.keep_alive,
         )
     if settings.llm_provider == "groq":
         from langchain_groq import ChatGroq

@@ -1,20 +1,78 @@
-## Agent version (in progress)
+# MediGuide: Agentic RAG
 
-One LangGraph agent that chooses its tools, chains them, remembers the conversation and cites its sources.
-It has the document tool; the SQL and web tools are being added (contract in `agentic/tools/base.py`).
+A health information assistant in English, French and Arabic. One LangGraph agent chooses between three sources,
+combines them, checks its own answer and cites where each statement comes from.
 
+> Educational project. It does not replace a health professional, and the doctors in the directory are fictional.
+
+## Install and run
+
+You need Python 3.10+ and [Ollama](https://ollama.com).
 
 ```bash
 pip install -r requirements.txt
 ollama pull llama3.1:8b
-python scripts/build_index.py     # downloads MedQuAD and the embedding model, once
-python scripts/ask.py             # chat in the terminal; shows each step, sources and token counts
-python -m pytest                  # runs without any model
+python scripts/build_index.py              # downloads MedQuAD and the embedding model, once
+python -m streamlit run app/streamlit_app.py    # web interface: http://localhost:8501
 ```
+
+`python scripts/ask.py` gives the same chat in the terminal. The SQL database is included; `python db/seed.py` rebuilds it.
+
+## How it works
+
+```mermaid
+flowchart TD
+    Q[Question] --> G{Guardrails}
+    G -- emergency, injection, off topic --> F[Fixed reply]
+    G -- ok --> A[Agent chooses]
+    A -- search --> T[Documents / SQL / Web]
+    T --> A
+    A -- answer --> R{Review}
+    R -- missing citation, unsupported or unsafe --> V[Rewrite]
+    V --> R
+    R -- incomplete --> A
+    R -- good --> E[Answer, sources, notices]
+```
+
+| Source | Code | What it does |
+|---|---|---|
+| Documents | `agentic/tools/documents.py` | Hybrid search (E5 + BM25) in MedQuAD, the retriever of the first project |
+| SQL | `agentic/tools/sql.py`, `db/` | The model writes a SELECT on 3 linked tables; the connection is read-only |
+| Web | `agentic/tools/web.py` | DuckDuckGo, for recent information |
+
+The agent graph is in `agentic/graphs/single.py`, the safety rules in `agentic/guardrails.py`, the prompts in
+`agentic/prompts.py`. Every step, search and source is recorded in a trace, visible under each answer.
+
+## Settings
+
+Defaults are in `agentic/config.py`. To change one, create a `.env` file (never commit it):
+
+```bash
+# Hosted model instead of Ollama, much faster on a small GPU
+LLM_PROVIDER=groq
+GROQ_API_KEY=your_key
+# Others: LLM_MODEL, REFLECTION=false, SCOPE_CHECK=false, TOP_K, MAX_AGENT_STEPS, MAX_LLM_CALLS
+```
+
+## Tests and comparison
+
+```bash
+python -m pytest                     # code tests, no model needed
+python scripts/functional_tests.py   # the functional tests with the real model -> evaluation/functional_tests.md
+ollama pull gemma3:4b                # the judge of the comparison
+python scripts/compare.py            # classic RAG vs agent -> evaluation/results.jsonl
+python scripts/report_charts.py      # tables and charts -> evaluation/summary.md
+```
+
+Results: [evaluation/summary.md](evaluation/summary.md) and [evaluation/functional_tests.md](evaluation/functional_tests.md).
 
 ---
 
-# 🏥 MediGuide - Multilingual Medical RAG Assistant
+# First project: the classic RAG
+
+The rest of this page describes the first version. Its retriever (`src/`) is reused by the agent, and
+`agentic/classic.py` runs its method for the comparison. Its web interface was replaced by the one above, and
+the index is now built with `scripts/build_index.py`.
 
 **MediGuide** is an intelligent, multilingual medical information assistant powered by Retrieval-Augmented Generation (RAG). It provides patient-friendly medical information in English and French, using the MedQuAD dataset and cross-lingual semantic search.
 
@@ -74,7 +132,7 @@ python -m pytest                  # runs without any model
          │
          ▼
 ┌─────────────────────────────┐
-│  LLM Generation             │ (Llama 3.1 70B via Groq)
+│  LLM Generation             │ (Llama 3.1 8B, Ollama)
 └────────┬────────────────────┘
          │
          ▼
@@ -92,7 +150,7 @@ python -m pytest                  # runs without any model
 | **Embeddings** | intfloat/multilingual-e5-small |
 | **Vector Store** | ChromaDB |
 | **Sparse Retrieval** | BM25Okapi |
-| **LLM** | Llama 3.1 70B (Groq API) |
+| **LLM** | Llama 3.1 8B (Ollama) |
 | **Frontend** | Streamlit |
 | **Evaluation** | Custom metrics + scikit-learn |
 
@@ -111,7 +169,7 @@ MedQuAD/
 │   ├── embeddings.py          # Multilingual embeddings (E5)
 │   ├── vector_store.py        # ChromaDB management
 │   ├── retriever.py           # Dense, sparse, hybrid retrieval
-│   ├── generator.py           # LLM answer generation (Groq)
+│   ├── generator.py           # LLM answer generation (Ollama)
 │   └── evaluation.py          # Retrieval and answer metrics
 ├── app/
 │   └── streamlit_app.py       # Interactive web interface
@@ -120,141 +178,7 @@ MedQuAD/
 ├── results/                    # Evaluation results and exports
 ├── chroma_db/                  # Persistent vector database
 ├── requirements.txt            # Python dependencies
-├── .env.example               # Environment variables template
 └── README.md                  # This file
-```
-
----
-
-##  Setup Instructions
-
-### 1. Prerequisites
-
-- Python 3.8 or higher
-- pip package manager
-- Groq API key ([Get one here](https://console.groq.com))
-- 4GB+ RAM recommended
-- (Optional) GPU for faster embedding generation
-
-### 2. Clone the Repository
-
-```bash
-git clone <your-repo-url>
-cd MedQuAD
-```
-
-### 3. Create Virtual Environment
-
-**Windows:**
-```powershell
-python -m venv venv
-.\venv\Scripts\activate
-```
-
-**Linux/Mac:**
-```bash
-python -m venv venv
-source venv/bin/activate
-```
-
-### 4. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 5. Configure Environment Variables
-
-```bash
-# Copy the example file
-cp .env.example .env
-
-# Edit .env and add your Groq API key
-# .env content:
-GROQ_API_KEY=your_groq_api_key_here
-```
-
-### 6. Run the Data Pipeline
-
-**Step 1: Load Dataset from HuggingFace**
-```bash
-python src/ingestion.py
-```
-- Downloads MedQuAD from HuggingFace
-- Creates processed documents with metadata
-- Generates evaluation set
-- Output: `data/processed/documents.json`
-
-**Step 2: Preprocess and Create Chunks**
-```bash
-python src/preprocessing.py
-```
-- Cleans text and removes duplicates
-- Splits documents into chunks (500 chars with 50 overlap)
-- Output: `data/processed/chunks.json`
-
-**Step 3: Generate Embeddings**
-```bash
-python src/embeddings.py
-```
-- Loads multilingual-e5-small model
-- Generates embeddings for all chunks
-- Tests cross-lingual similarity
-- Output: `data/processed/chunks_with_embeddings.json`
-
-**Step 4: Create Vector Store**
-```bash
-python src/vector_store.py
-```
-- Initializes ChromaDB collection
-- Indexes all document embeddings
-- Enables semantic search
-- Output: `chroma_db/` directory
-
----
-
-## 🎮 Usage
-
-### Launch Streamlit Application
-
-```bash
-streamlit run app/streamlit_app.py
-```
-
-The application will open in your browser at `http://localhost:8501`
-
-### Using the Interface
-
-1. **Select Settings** (left sidebar):
-   - Response Language: Auto-detect, English, or French
-   - Retrieval Method: Hybrid, Dense, or Sparse
-   - Number of documents to retrieve (1-10)
-
-2. **Ask a Question:**
-   - Type your medical question in English or French
-   - Click "🔍 Get Answer"
-
-3. **View Results:**
-   - See the generated answer with safety disclaimer
-   - Review retrieved source documents
-   - Check generation metadata
-
-### Example Questions
-
-**English:**
-```
-What are the symptoms of anemia?
-How to prevent diabetes?
-What is an MRI scan?
-What causes high blood pressure?
-```
-
-**French:**
-```
-Quels sont les symptômes de l'anémie ?
-Comment prévenir le diabète ?
-Qu'est-ce qu'une IRM ?
-Quelles sont les causes de l'hypertension ?
 ```
 
 ---
@@ -279,7 +203,7 @@ python src/vector_store.py
 # Test retrieval
 python src/retriever.py
 
-# Test answer generation (requires GROQ_API_KEY)
+# Test answer generation (requires Ollama)
 python src/generator.py
 
 # Test evaluation metrics
@@ -357,7 +281,7 @@ model_name = "intfloat/multilingual-e5-small"
 
 Modify in `src/generator.py`:
 ```python
-model_name = "llama-3.1-70b-versatile"
+model_name = "llama3.1:8b"
 temperature = 0.3       # Lower = more deterministic
 max_tokens = 1024       # Maximum response length
 ```
@@ -366,25 +290,10 @@ max_tokens = 1024       # Maximum response length
 
 ##  Troubleshooting
 
-### Issue: "GROQ_API_KEY not found"
-**Solution:** Create `.env` file with your API key:
+### Issue: index or collection not found
+**Solution:** Build the index:
 ```bash
-GROQ_API_KEY=your_key_here
-```
-
-### Issue: "Chunks file not found"
-**Solution:** Run the data pipeline in order:
-```bash
-python src/ingestion.py
-python src/preprocessing.py
-python src/embeddings.py
-python src/vector_store.py
-```
-
-### Issue: "ChromaDB collection not found"
-**Solution:** Run vector store initialization:
-```bash
-python src/vector_store.py
+python scripts/build_index.py
 ```
 
 ### Issue: "Out of memory during embedding"
@@ -460,7 +369,7 @@ This project is for educational purposes. The MedQuAD dataset has its own licens
 - **MedQuAD Dataset:** Asma Ben Abacha and Dina Demner-Fushman
 - **E5 Embeddings:** Microsoft Research
 - **ChromaDB:** Chroma team
-- **Groq:** Fast LLM inference
+- **Ollama:** Local LLM inference
 - **HuggingFace:** Model hosting and datasets
 
 ---
@@ -493,5 +402,5 @@ This project was developed as part of a mini-project assignment:
 | **Embedding Dimension** | 384 (E5-small) |
 | **Languages Supported** | English, French |
 | **Retrieval Methods** | 3 (Dense, Sparse, Hybrid) |
-| **LLM Model** | Llama 3.1 70B |
+| **LLM Model** | Llama 3.1 8B |
 

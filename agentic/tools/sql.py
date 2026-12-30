@@ -16,9 +16,18 @@ Exact values you can filter on:
 
 Rules:
 - SELECT only, one statement, no comment.
-- Join through specialty_id. To find doctors for a condition: conditions -> specialties -> doctors.
-- When listing doctors, select name, specialty, city, fee_tnd, languages, available_days.
-- languages and available_days are comma-separated text: filter with LIKE '%French%'.
+- Three tables have a column called name: always write d.name, s.name or c.name.
+- Join conditions only when the request names a condition. Filter only on what the request asks.
+- When listing doctors, start from this query and change its WHERE:
+  SELECT d.name, s.name AS specialty, d.city, d.fee_tnd, d.languages, d.available_days
+  FROM doctors d JOIN specialties s ON s.id = d.specialty_id WHERE s.name = 'Dermatology' AND d.city = 'Nabeul'
+- When the request names a condition, do not guess the specialty, filter on c.name only:
+  SELECT d.name, s.name AS specialty, d.city, d.fee_tnd, d.languages, d.available_days
+  FROM doctors d JOIN specialties s ON s.id = d.specialty_id JOIN conditions c ON c.specialty_id = d.specialty_id
+  WHERE c.name = 'Acne' AND d.city = 'Monastir'
+- For "how many" use COUNT(*), for an average AVG(d.fee_tnd).
+- languages and available_days are comma-separated text. Only if the request names a language or a day,
+  filter with LIKE '%<that word>%'. Otherwise never filter on them.
 - Fees are in Tunisian dinars (TND).
 """
 

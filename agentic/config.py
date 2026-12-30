@@ -19,6 +19,7 @@ class Settings:
     max_tokens: int = 1024
     num_ctx: int = 8192                     # Ollama context window
     ollama_url: str = "http://localhost:11434"
+    keep_alive: str = "30m"                 # Ollama keeps the model loaded between questions
 
     # Search
     top_k: int = 5
@@ -27,6 +28,9 @@ class Settings:
     # Limits
     max_agent_steps: int = 4                # tool-calling turns per question
     max_llm_calls: int = 12                 # hard budget per question
+
+    # Guardrails
+    scope_check: bool = True                # one very short model call: is it about health or a doctor?
 
     # Reflection
     reflection: bool = True                 # a second look at every answer before it is shown

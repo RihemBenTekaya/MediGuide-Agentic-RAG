@@ -1,11 +1,11 @@
 """One agent with tools, as a LangGraph state graph.
 
-    start -> finalize                 input guardrail: emergency, prompt injection...
+    start -> finalize                 input guardrail: emergency, prompt injection, off topic...
     start -> agent <-> tools          the model chooses the tools and may chain them
              agent -> push_back       it tried to answer without searching, or found nothing: try again
              agent -> answer          step limit reached, or an empty reply
              ... -> review            reflection: is the answer grounded, safe and complete?
-             review -> revise         no: rewrite it, then review it again
+             review -> revise         no citation (checked by code), or a problem found: rewrite it, then review it again
              review -> agent          incomplete: search again with a better query
              ... -> finalize          citations checked, conversation memory updated
 """
@@ -96,6 +96,7 @@ class AgentState(TypedDict, total=False):
     pushed_back: bool
     reformulated: bool
     reviews: int
+    citations_requested: bool
     problem: str                                # what the last review found
     next: str                                   # where the review sends the answer
     unverified: bool
@@ -119,6 +120,10 @@ def evidence_block(numbered: list) -> str:
     return f"<evidence>\n{body or '(nothing found)'}\n</evidence>"
 
 
+def has_citation(text: str, total: int) -> bool:
+    return any(1 <= int(n) <= total for n in re.findall(r"\[(\d+)\]", text))
+
+
 def _context(config: RunnableConfig) -> RunContext:
     return config["configurable"]["ctx"]
 
@@ -134,16 +139,27 @@ def _recover_tool_call(reply: AIMessage) -> AIMessage:
     return reply
 
 
+def _off_topic(state: AgentState, ctx: RunContext) -> bool:
+    """Small models search the web for a recipe rather than refuse, so the topic is checked first."""
+    earlier = [past["content"] for past in (state.get("history") or []) if past["role"] == "user"][-1:]
+    request = "".join(f"Previous message: {text}\n" for text in earlier) + f"Message: {state['question']}"
+    reply = ctx.llm.chat(prompts.SCOPE, request, "scope")
+    return reply.strip().upper().startswith("NO")       # anything unclear goes through
+
+
 def start(state: AgentState, config: RunnableConfig):
+    ctx = _context(config)
     blocked = guardrails.check_question(state["question"])
-    events = [_context(config).event("guardrail", "question_stopped", reason=blocked)] if blocked else []
+    if not blocked and ctx.settings.scope_check and _off_topic(state, ctx):
+        blocked = "out_of_scope"
+    events = [ctx.event("guardrail", "question_stopped", reason=blocked)] if blocked else []
     messages = [SystemMessage(prompts.AGENT)]
     for past in (state.get("history") or [])[-HISTORY_MESSAGES:]:
         kind = HumanMessage if past["role"] == "user" else AIMessage
         messages.append(kind(past["content"]))
     messages.append(HumanMessage(state["question"]))
     return {"messages": messages, "sources": [], "searches": 0, "steps": 0, "pushed_back": False,
-            "reformulated": False, "reviews": 0, "problem": "", "next": "", "unverified": False,
+            "reformulated": False, "reviews": 0, "citations_requested": False, "problem": "", "next": "", "unverified": False,
             "status": blocked or "ok", "draft": "", "answer": "", "trace": events}
 
 
@@ -185,7 +201,9 @@ def tools(state: AgentState, config: RunnableConfig):
         sources = number_sources(sources + found)
         keys = {item["key"] for item in found}
         numbered = [(n, item) for n, item in enumerate(sources, 1) if item["key"] in keys]
-        messages.append(ToolMessage(evidence_block(numbered), tool_call_id=call["id"]))
+        # Small models forget the citation rule of the system prompt: repeat it next to the evidence.
+        content = evidence_block(numbered) + (prompts.CITE if numbered else "")
+        messages.append(ToolMessage(content, tool_call_id=call["id"]))
         events.append(ctx.event("tools", "search", tool=call["name"], query=query, results=len(found)))
     return {"messages": messages, "sources": sources, "searches": searches, "trace": events}
 
@@ -220,6 +238,11 @@ def _review_request(state: AgentState) -> str:
 def review(state: AgentState, config: RunnableConfig):
     """Reflection: judge the draft, then decide what happens to it."""
     ctx = _context(config)
+    # No need for a model to see that citations are missing. Asked once, and not counted as a review.
+    if (not has_citation(state["draft"], len(state["sources"])) and not state["citations_requested"]
+            and len(state["sources"]) > 1 and ctx.llm.calls_left() >= 2):
+        return {"citations_requested": True, "next": "revise", "problem": prompts.MISSING_CITATIONS,
+                "trace": state["trace"] + [ctx.event("review", "citations_missing", next="revise")]}
     count = state["reviews"] + 1
     verdict = ctx.llm.json(prompts.REVIEW, _review_request(state), "review", default={})
     grounded, safe, complete = (as_bool(verdict.get(key), True) for key in ("grounded", "safe", "complete"))
@@ -268,12 +291,18 @@ def finalize(state: AgentState, config: RunnableConfig):
         total = len(state["sources"])
         reply = re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= total else "",
                        state["draft"])
+        if total == 1 and not has_citation(reply, total):       # only one possible source
+            reply = reply.rstrip() + " [1]"
     remembered = [{"role": "user", "content": state["question"]},
                   {"role": "assistant", "content": reply[:600]}]
     if status in ("blocked", "too_long"):       # never replay these to the model in the next questions
         remembered = []
     if status == "ok" and state["unverified"]:
         reply += "\n\n" + guardrails.UNVERIFIED[language]
+    if status == "ok" and not has_citation(reply, len(state["sources"])):
+        reply += "\n\n" + guardrails.NOT_CITED[language]
+    if status == "ok" and any(source["type"] == "sql" for source in state["sources"]):
+        reply += "\n\n" + guardrails.FICTIONAL_DOCTORS[language]
     if status == "ok":
         reply += "\n\n" + DISCLAIMER[language]
     return {"answer": reply, "status": status, "history": remembered,
