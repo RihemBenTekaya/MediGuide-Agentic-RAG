@@ -22,9 +22,10 @@ class FakeLLM(BaseChatModel):
     log: list = []
 
     def __init__(self, agent=("Grounded answer [1].",), answer=("Written from evidence [1].",),
-                 review=("{}",), revise=("Corrected answer [1].",)):
+                 review=("{}",), revise=("Corrected answer [1].",), scope=("YES",)):
         super().__init__(script={"AGENT": list(agent), "ANSWER": list(answer),
-                                 "REVIEW": list(review), "REVISE": list(revise)}, log=[])
+                                 "REVIEW": list(review), "REVISE": list(revise),
+                                 "SCOPE": list(scope)}, log=[])
 
     @property
     def _llm_type(self) -> str:

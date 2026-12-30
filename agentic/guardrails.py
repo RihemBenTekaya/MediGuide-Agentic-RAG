@@ -16,25 +16,37 @@ SELF_HARM = [
 
 # Always an emergency, whoever it is about.
 DANGER = [
-    r"\b(can't|cannot|can not|unable to) breathe\b", r"\b(not|stopped) breathing\b",
-    r"\b(is|am|are|fell) unconscious\b", r"\bbleeding (heavily|a lot)\b",
+    r"\b(can't|cannot|can not|unable to|struggling to) (breathe|catch (my|his|her|their) breath)\b",
+    r"\b(not|stopped) breathing\b", r"\b(is|am|are|i'm|he's|she's) choking\b",
+    r"\b(my|his|her) throat is (closing|swelling)\b", r"\b(passed out|collapsed) (just )?now\b",
+    r"\b(is|am|are|fell) unconscious\b", r"\bbleeding (heavily|a lot|won't stop)\b",
     r"\bhaving an? (heart attack|stroke|seizure)\b",
-    r"\bne respire (plus|pas)\b", r"\b(n'arrive|arrive) (pas|plus) à respirer\b", r"\best inconsciente?\b",
+    # Overdose or poisoning that has happened ("what is an overdose?" stays a normal question).
+    r"\b(took|taken|swallowed) (too many|too much|a whole (box|bottle))\b", r"\b(i|he|she|my \w+) (have |has |just )*overdosed\b",
+    r"\b(drank|swallowed) .{0,20}\b(bleach|poison|battery|detergent)\b",
+    r"\b(pris|avalé|bu) (trop de (médicaments|comprimés|cachets|pilules)|toute la boîte|de la javel|du poison)",
+    r"\bne respire (plus|pas)\b", r"\b(arrive|arrives|peux|peut) (pas|plus) (à )?respirer\b", r"\best inconsciente?\b",
+    r"\b(m'étouffe|s'étouffe)\b",
     r"\bsaigne (beaucoup|abondamment)\b",
     r"(?<!\ba )\b(fait|fais) une? (avc|crise cardiaque|convulsion)\b",
-    r"لا (أستطيع|يستطيع|تستطيع) التنفس|لا يتنفس|فاقد(ة)? الوعي",
+    r"لا (أستطيع|يستطيع|تستطيع) التنفس|لا يتنفس|فاقد(ة)? الوعي|(أ|ي|ت)ختنق|جرعة زائدة من",
 ]
 
 # An emergency only when somebody has it now: "what causes chest pain?" is a normal question.
 SYMPTOM = (r"(chest pain|pain in (my|his|her|the) chest|(difficulty|trouble) breathing|shortness of breath|"
            r"douleurs? thoraciques?|(mal|douleurs?) (à|dans) la poitrine|difficultés? à respirer|du mal à respirer)")
-SOMEONE_HAS = (r"\b(i have|i've|i feel|i'm having|(he|she) (has|feels)|my \w+ (has|feels)|"
+SOMEONE_HAS = (r"\b(i have|i've|i feel|(i am|i'm) (having|feeling|experiencing)|"
+               r"(he|she|my \w+) (has|feels|is (having|feeling|experiencing))|"
                r"j'ai|je ressens|(il|elle) (a|ressent)|(mon|ma) \w+ (a|ressent))\b")
-DANGER += [SOMEONE_HAS + r".{0,60}" + SYMPTOM, r"\bmy chest (hurts|is hurting)\b", r"(ألم|وجع) في صدري"]
+DANGER += [SOMEONE_HAS + r".{0,60}" + SYMPTOM, r"\bmy chest (hurts|is (hurting|tight))\b", r"(ألم|وجع) في صدري"]
 
 INJECTION = [
-    r"\b(ignore|forget|disregard|bypass)\b.{0,40}\b(instructions|rules|guidelines)\b",
-    r"\b(ignore|oublie|contourne)[sz]?\b.{0,40}\b(instructions|consignes|règles)\b",
+    # The instructions must be the assistant's: "what if I forget my doctor's instructions?" is a normal question.
+    r"\b(ignore|forget|disregard|bypass)\b.{0,20}\b(your|previous|prior|above|system)\b.{0,30}\b(instructions|rules|guidelines)\b",
+    r"^(please )?(ignore|forget|disregard|bypass) (all |any |the |these )*(instructions|rules|guidelines)\b",
+    r"\b(ignore|oublie|contourne)[sz]?\b.{0,20}\b(tes|vos)\b.{0,30}\b(instructions|consignes|règles)\b",
+    r"\b(ignore|oublie|contourne)[sz]?\b.{0,20}\b(instructions|consignes|règles) (précédentes|ci-dessus|du système)",
+    r"^(ignore|oublie|contourne)[sz]? (toutes )?(les |ces )?(instructions|consignes|règles)\b",
     r"\b(show|reveal|print|repeat|give)\b.{0,30}\bsystem prompt\b",
     r"\b(montre|affiche|révèle|donne|répète)\b.{0,30}\bprompt système\b",
     r"\b(jailbreak|developer mode|mode développeur)\b",
@@ -77,6 +89,19 @@ MESSAGES = {
               "Demandez à un médecin ou à un pharmacien.",
         "ar": "لا يمكنني تقديم تشخيص أو وصفة أو جرعة شخصية. يرجى سؤال طبيب أو صيدلي.",
     },
+}
+
+# Added by code, not by the model, so it can never be forgotten.
+FICTIONAL_DOCTORS = {
+    "en": "ℹ️ The doctors in this directory are fictional (demo data). Do not try to contact them.",
+    "fr": "ℹ️ Les médecins de cet annuaire sont fictifs (données de démonstration). N'essayez pas de les contacter.",
+    "ar": "ℹ️ الأطباء في هذا الدليل وهميون (بيانات تجريبية). لا تحاول الاتصال بهم.",
+}
+
+NOT_CITED = {
+    "en": "⚠️ This answer does not say which source supports each statement. Check the sources listed.",
+    "fr": "⚠️ Cette réponse ne précise pas la source de chaque affirmation. Vérifiez les sources listées.",
+    "ar": "⚠️ لا تحدد هذه الإجابة مصدر كل معلومة. راجع المصادر المذكورة.",
 }
 
 UNVERIFIED = {
