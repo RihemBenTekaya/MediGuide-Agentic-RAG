@@ -73,7 +73,9 @@ class SqlSearch:
         if not any(value is not None for row in rows for value in row):
             return []
         lines = [" | ".join(columns)] + [" | ".join(str(v) for v in row) for row in rows]
-        return [{"type": "sql", "key": f"sql:{sql}", "title": f"Doctor directory (fictional), {len(rows)} row(s)",
+        # An average is just a number: without the unit the model invents a currency.
+        unit = ", fees in Tunisian dinars (TND)" if "fee_tnd" in sql.lower() else ""
+        return [{"type": "sql", "key": f"sql:{sql}", "title": f"Doctor directory (fictional), {len(rows)} row(s){unit}",
                  "content": "\n".join(lines), "url": "", "query": sql}]
 
 

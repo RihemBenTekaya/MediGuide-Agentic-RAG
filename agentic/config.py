@@ -12,6 +12,9 @@ DEFAULT_MODELS = {"ollama": "llama3.1:8b", "groq": "openai/gpt-oss-20b"}
 
 @dataclass(frozen=True)
 class Settings:
+    # Architecture
+    architecture: str = "single"           # "single" (one agent with tools) or "multi" (orchestrator + specialists)
+
     # Model
     llm_provider: str = "ollama"            # "ollama" or "groq"
     llm_model: str = ""                     # empty = provider default

@@ -253,7 +253,7 @@ def review(state: AgentState, config: RunnableConfig):
     if not (grounded and safe):
         if again and ctx.llm.calls_left() >= 2:         # one call to rewrite, one to review again
             update["next"] = "revise"
-        elif not safe:
+        elif not safe and guardrails.is_personal_advice(state["draft"]):
             update["status"] = "unsafe"
         else:
             update["unverified"] = True
@@ -289,8 +289,8 @@ def finalize(state: AgentState, config: RunnableConfig):
     else:
         # Drop citation numbers that do not point to a source.
         total = len(state["sources"])
-        reply = re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= total else "",
-                       state["draft"])
+        draft = re.sub(r"</?(evidence|answer)>", "", state["draft"], flags=re.IGNORECASE).strip()
+        reply = re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= total else "", draft)
         if total == 1 and not has_citation(reply, total):       # only one possible source
             reply = reply.rstrip() + " [1]"
     remembered = [{"role": "user", "content": state["question"]},

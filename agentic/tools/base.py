@@ -14,7 +14,7 @@ from typing import TypedDict
 
 
 class Source(TypedDict):
-    type: str       # "documents", "sql" or "web"
+    type: str       # "documents", "sql", "web" or "medicines"
     key: str        # unique id, used to drop duplicates
     title: str
     content: str    # the text the agent reads

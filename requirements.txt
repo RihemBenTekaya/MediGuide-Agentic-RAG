@@ -24,6 +24,7 @@ langchain-groq>=1.0
 
 # Agent tools and tests
 ddgs>=9.0
+mcp>=2.0
 pytest>=8
 
 # Web Interface

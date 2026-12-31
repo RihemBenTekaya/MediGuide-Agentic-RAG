@@ -67,14 +67,16 @@ def test_nothing_found_in_sql(database):
 
 
 def fake_ddgs(monkeypatch, outcome):
+    """outcome: the results or the error of every engine, or a dict engine -> outcome."""
     class Fake:
         def __init__(self, **kwargs):
             pass
 
-        def text(self, query, max_results):
-            if isinstance(outcome, Exception):
-                raise outcome
-            return outcome
+        def text(self, query, max_results, backend):
+            result = outcome[backend] if isinstance(outcome, dict) else outcome
+            if isinstance(result, Exception):
+                raise result
+            return result
 
     monkeypatch.setattr(web, "DDGS", Fake)
 
@@ -92,3 +94,9 @@ def test_web_no_result_and_no_network(monkeypatch):
     fake_ddgs(monkeypatch, DDGSException("connection refused"))
     with pytest.raises(ConnectionError, match="unavailable"):
         web.search_web("anemia")
+
+
+def test_web_tries_the_next_engine(monkeypatch):
+    nothing, page = DDGSException("No results found."), {"title": "WHO", "href": "https://who.int", "body": "text"}
+    fake_ddgs(monkeypatch, {"bing": nothing, "yahoo": DDGSException("timed out"), "brave": [page]})
+    assert web.search_web("malaria")[0]["title"] == "WHO"

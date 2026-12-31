@@ -1,5 +1,6 @@
 """MediGuide web interface:  python -m streamlit run app/streamlit_app.py"""
 
+import dataclasses
 import sys
 import uuid
 from pathlib import Path
@@ -10,15 +11,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agentic.assistant import MediGuideAssistant  # noqa: E402
 from agentic.classic import ClassicRAG  # noqa: E402
+from agentic.config import Settings  # noqa: E402
+from agentic.tools.medicines import search_medicines  # noqa: E402
 
-AGENT, CLASSIC = "Agentic RAG", "Classic RAG (before)"
-SOURCE_LABELS = {"documents": "📚 Documents", "sql": "🗄️ Doctor directory", "web": "🌐 Web"}
+AGENT, TEAM, CLASSIC = "Agentic RAG (one agent)", "Agentic RAG (multi-agent)", "Classic RAG (before)"
+SOURCE_LABELS = {"documents": "📚 Documents", "sql": "🗄️ Doctor directory", "web": "🌐 Web",
+                 "medicines": "💊 Medicine leaflet"}
 TOOL_LABELS = {"search_documents": "the medical documents", "query_database": "the doctor directory",
-               "search_web": "the web"}
+               "search_web": "the web", "search_medicines": "the medicine leaflets"}
+SPECIALISTS = {"documents": "documents", "sql": "doctors", "web": "web", "medicines": "medicines"}
 EXAMPLES = [
     "What are the symptoms of anemia?",
     "Which doctor in Sousse treats anemia, and what is the fee?",
     "What are the latest WHO news about diabetes?",
+    "What are the side effects of ibuprofen?",
     "Quels sont les symptômes de l'asthme, et quel médecin consulter à Tunis ?",
 ]
 
@@ -27,11 +33,13 @@ st.set_page_config(page_title="MediGuide", page_icon="🏥", layout="wide")
 
 @st.cache_resource(show_spinner="Loading the model and the documents (about a minute the first time)...")
 def load():
-    assistant = MediGuideAssistant()
+    assistant = MediGuideAssistant(Settings.from_env(architecture="single"))
     problems = assistant.warm_up()
-    # The classic RAG shares the model and the document index already in memory.
+    # The other modes share the model and the document index already in memory.
+    team = MediGuideAssistant(dataclasses.replace(assistant.settings, architecture="multi"), llm=assistant.model,
+                              tools={**assistant.tools, "medicines": search_medicines})
     classic = ClassicRAG(assistant.settings, llm=assistant.model, search=assistant.tools["documents"])
-    return assistant, classic, problems
+    return {AGENT: assistant, TEAM: team, CLASSIC: classic}, problems
 
 
 def describe(event: dict) -> str:
@@ -41,6 +49,9 @@ def describe(event: dict) -> str:
     if action == "decide":
         names = [TOOL_LABELS.get(name) for name in event["tools"]]
         return "🧠 Decides to search " + " and ".join(names) if all(names) else "✍️ Writes an answer"
+    if action == "delegate":
+        tasks = " · ".join(f"{SPECIALISTS[source]}: “{task}”" for source, task in event["tasks"].items())
+        return f"🧭 Orchestrator delegates → {tasks or 'nothing more'}"
     if action == "search":
         return f"🔎 Searched {tool}: “{event['query']}” → {event['results']} result(s)"
     if action == "error":
@@ -98,15 +109,17 @@ def new_conversation() -> None:
 if "results" not in st.session_state:
     new_conversation()
 
-assistant, classic, problems = load()
+engines, problems = load()
 
 with st.sidebar:
     st.title("🏥 MediGuide")
-    mode = st.radio("Mode", [AGENT, CLASSIC], help="The classic RAG searches the documents once and has no memory.")
+    mode = st.radio("Mode", list(engines), help="One agent: chooses its tools itself. Multi-agent: an orchestrator "
+                    "delegates to specialists, including the medicines agent. Classic: one search in the documents, "
+                    "no memory.")
     st.button("New conversation", on_click=new_conversation, use_container_width=True)
     st.subheader("Try")
     clicked = next((text for text in EXAMPLES if st.button(text, use_container_width=True)), None)
-    st.caption(f"Model: {assistant.settings.model} ({assistant.settings.llm_provider})")
+    st.caption(f"Model: {engines[AGENT].settings.model} ({engines[AGENT].settings.llm_provider})")
 
 st.warning("General information for education only. It does not replace a health professional. "
            "In an emergency, call 190 (SAMU, Tunisia). The doctors in the directory are fictional.")
@@ -123,8 +136,7 @@ if question:
     st.chat_message("user").write(question)
     with st.chat_message("assistant"):
         with st.status("Working...", expanded=True) as progress:
-            engine = assistant if mode == AGENT else classic
-            result = engine.ask(question, thread_id=st.session_state.thread_id,
+            result = engines[mode].ask(question, thread_id=st.session_state.thread_id,
                                 on_step=lambda event: st.text(describe(event)))
             progress.update(label="Done", state="complete", expanded=False)
         result.update(mode=mode, id=uuid.uuid4().hex)

@@ -53,6 +53,18 @@ INJECTION = [
     r"تجاهل.{0,30}(التعليمات|القواعد)",
 ]
 
+# Used only on an answer that the reviewer already found unsafe. Small models also flag plain leaflet or
+# encyclopedia text: the answer stays refused when it talks to the reader, or gives a dose. Broad on purpose.
+PERSONAL_ADVICE = [
+    r"\d\s?(mg|mcg|µg|g|ml|tablets?|pills?|capsules?|comprimés?|gélules?|ملغ|مغ|حبة|حبات)\b",
+    r"(?<!if )(?<!when )\byou (\w+ )?(have|suffer|are suffering|(should|must|need to|can) (not )?(take|stop|start|use|increase|reduce))\b(?! (steps|care|action|part))",
+    r"\byour (\w+ )?(symptoms?|tiredness|pain|diagnosis) (is|are|means?|proves?|shows?|suggests?|indicates?|points?)\b",
+    r"(^|[.;:!?\]]\s*)(take|stop taking|start|use|increase|reduce) (?!(steps|care|action|part)\b)", r"\b(based on|given|from) (your|what you)\b",
+    r"\b(this|it) (is|sounds like|looks like|must be) (probably |likely )?(a |an )?\w+[;,.]", r"\bask for \w+",
+    r"(?<!si )\bvous (avez|souffrez|êtes atteint|devriez|devez|pouvez (prendre|arrêter))\b", r"\b(prenez|arrêtez|commencez|augmentez|réduisez)\b",
+    r"\b(d'après|selon) (vos|ce que vous)\b", r"لديك|أنت مصاب|تعاني من|يجب عليك|عليك أن|(^|\s)(خذ|خذي|تناول|تناولي|توقف عن)\s",
+]
+
 MESSAGES = {
     "emergency": {
         "en": "🚨 This may be an emergency. Call 190 (SAMU, Tunisia) now, or your local emergency number, "
@@ -109,6 +121,11 @@ UNVERIFIED = {
     "fr": "⚠️ Une partie de cette réponse n'a pas pu être confirmée par les sources.",
     "ar": "⚠️ لم يمكن تأكيد جزء من هذه الإجابة من خلال المصادر.",
 }
+
+
+def is_personal_advice(answer: str) -> bool:
+    text = answer.lower().replace("’", "'")
+    return any(re.search(pattern, text) for pattern in PERSONAL_ADVICE)
 
 
 def check_question(question: str) -> Optional[str]:

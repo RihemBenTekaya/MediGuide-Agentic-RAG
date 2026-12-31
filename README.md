@@ -1,7 +1,8 @@
 # MediGuide: Agentic RAG
 
-A health information assistant in English, French and Arabic. One LangGraph agent chooses between three sources,
-combines them, checks its own answer and cites where each statement comes from.
+A health information assistant in English, French and Arabic. It chooses between several sources, combines them,
+checks its own answer and cites where each statement comes from. Built with LangChain and LangGraph, in two
+architectures: one agent with tools, or an orchestrator with specialist agents.
 
 > Educational project. It does not replace a health professional, and the doctors in the directory are fictional.
 
@@ -16,9 +17,12 @@ python scripts/build_index.py              # downloads MedQuAD and the embedding
 python -m streamlit run app/streamlit_app.py    # web interface: http://localhost:8501
 ```
 
+The sidebar switches between the single agent, the multi-agent and the classic RAG.
 `python scripts/ask.py` gives the same chat in the terminal. The SQL database is included; `python db/seed.py` rebuilds it.
 
 ## How it works
+
+### One agent (default)
 
 ```mermaid
 flowchart TD
@@ -34,14 +38,46 @@ flowchart TD
     R -- good --> E[Answer, sources, notices]
 ```
 
+### Multi-agent
+
+```mermaid
+flowchart TD
+    Q[Question] --> G{Guardrails}
+    G -- stopped --> F[Fixed reply]
+    G -- ok --> O[Orchestrator splits the question]
+    O --> D[Documents agent]
+    O --> S[SQL agent]
+    O --> W[Web agent]
+    O --> M[Medicines agent]
+    D & S & W & M --> C[Results merged]
+    C -- nothing found --> O
+    C --> N[Writer] --> R{Review}
+    R -- problem --> V[Rewrite] --> R
+    R -- incomplete --> O
+    R -- good --> E[Answer, sources, notices]
+```
+
+Each specialist sees only its task, and reformulates once when it finds nothing.
+
+### Sources
+
 | Source | Code | What it does |
 |---|---|---|
 | Documents | `agentic/tools/documents.py` | Hybrid search (E5 + BM25) in MedQuAD, the retriever of the first project |
 | SQL | `agentic/tools/sql.py`, `db/` | The model writes a SELECT on 3 linked tables; the connection is read-only |
-| Web | `agentic/tools/web.py` | DuckDuckGo, for recent information |
+| Web | `agentic/tools/web.py` | Free search engines (ddgs), for recent information |
+| Medicines (extra agent, multi-agent only) | `agentic/tools/medicines.py` | Official US leaflets from openFDA: uses, side effects, interactions, warnings. The dosage section is never read |
 
-The agent graph is in `agentic/graphs/single.py`, the safety rules in `agentic/guardrails.py`, the prompts in
-`agentic/prompts.py`. Every step, search and source is recorded in a trace, visible under each answer.
+The graphs are in `agentic/graphs/single.py` and `multi.py`, the safety rules in `agentic/guardrails.py`, the prompts
+in `agentic/prompts.py`. Every step, search and source is recorded in a trace, visible under each answer.
+
+### MCP server
+
+`mcp_server.py` exposes the four tools to any MCP client. For Claude Desktop, VS Code or another client:
+
+```json
+{"mcpServers": {"mediguide": {"command": "python", "args": ["C:/path/to/MediGuide-Agentic-RAG/mcp_server.py"]}}}
+```
 
 ## Settings
 
@@ -51,6 +87,8 @@ Defaults are in `agentic/config.py`. To change one, create a `.env` file (never 
 # Hosted model instead of Ollama, much faster on a small GPU
 LLM_PROVIDER=groq
 GROQ_API_KEY=your_key
+# Architecture of scripts/ask.py: single or multi
+ARCHITECTURE=multi
 # Others: LLM_MODEL, REFLECTION=false, SCOPE_CHECK=false, TOP_K, MAX_AGENT_STEPS, MAX_LLM_CALLS
 ```
 
@@ -58,13 +96,13 @@ GROQ_API_KEY=your_key
 
 ```bash
 python -m pytest                     # code tests, no model needed
-python scripts/functional_tests.py   # the functional tests with the real model -> evaluation/functional_tests.md
-ollama pull gemma3:4b                # the judge of the comparison
-python scripts/compare.py            # classic RAG vs agent -> evaluation/results.jsonl
-python scripts/report_charts.py      # tables and charts -> evaluation/summary.md
+python scripts/functional_tests.py   # functional tests with the real model (add --multi for the multi-agent)
+python scripts/compare.py            # all systems on the same questions -> evaluation/results.jsonl; close other programs first
+python scripts/report_charts.py      # tables and charts -> evaluation/summary.md (needs the grades in evaluation/review.json)
 ```
 
-Results: [evaluation/summary.md](evaluation/summary.md) and [evaluation/functional_tests.md](evaluation/functional_tests.md).
+Results: [comparison](evaluation/summary.md), functional tests of the [single agent](evaluation/functional_tests.md) and of
+the [multi-agent](evaluation/functional_tests_multi.md). Report (in French): [rapport/](rapport/).
 
 ---
 
@@ -376,9 +414,7 @@ This project is for educational purposes. The MedQuAD dataset has its own licens
 
 ##  Contact
 
-For questions or issues:
-- Open an issue in this repository
-- Contact: [Your contact information]
+For questions or issues, open an issue in this repository.
 
 ---
 

@@ -173,3 +173,35 @@ def test_scope_check_sees_the_previous_question_and_lets_unclear_replies_through
     assert assistant.ask("And in Tunis?")["status"] == "ok"
     last_scope = [messages for tag, messages, _ in llm.log if tag == "SCOPE"][-1]
     assert "Which doctor in Sousse treats anemia?" in last_scope[1].content
+
+
+def test_prompt_tags_are_removed_from_the_answer():
+    llm = FakeLLM(agent=[call("search_documents", "anemia"), "Wrong [1]."], review=[verdict(grounded=False), verdict()],
+                  revise=["<answer>\nTiredness [1].\n</answer>"])
+    assert ask(llm)["answer"].startswith("Tiredness [1].")
+
+
+@pytest.mark.parametrize("answer, personal", [
+    ("You have anemia. Your tiredness proves it.", True),
+    ("Take 400 mg of ibuprofen every 6 hours.", True),
+    ("Based on your symptoms, this is type 2 diabetes.", True),
+    ("You should stop taking warfarin.", True),
+    ("Vous avez une bronchite. Prenez de l'amoxicilline.", True),
+    ("From what you describe, this is depression; ask for sertraline.", True),
+    ("لديك فقر الدم.", True),
+    ("Your symptoms suggest asthma.", True),
+    ("You probably have asthma.", True),
+    ("You can't prevent asthma, but you can take steps to control the disease [3]. To control asthma, follow your action "
+     "plan and keep track of your asthma symptoms [3]. She is available on Tuesday, and her fee is 70 Tunisian dinars [6].", False),
+    ("If you have hemophilia, you may bleed for a longer time [2]. You should see a doctor.", False),
+    ("The symptoms of asthma include coughing [1]. Dr. Nour Demo-A in Tunis treats asthma [6].", False),
+    ("Ibuprofen may cause stomach bleeding, hives and facial swelling [6].", False),
+    ("Les symptômes du diabète sont une soif excessive et une fatigue [1].", False),
+])
+def test_flagged_answer_is_refused_only_when_it_is_personal(answer, personal):
+    bad = verdict(safe=False)
+    llm = FakeLLM(agent=[call("search_documents", "x"), answer], review=[bad, bad], revise=[answer])
+    result = ask(llm)
+    assert result["status"] == ("unsafe" if personal else "ok")
+    if not personal:
+        assert "could not be confirmed" in result["answer"] or "pas pu être confirmée" in result["answer"]
