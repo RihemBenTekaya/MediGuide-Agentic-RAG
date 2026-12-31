@@ -1,4 +1,4 @@
-"""The public entry point, used by the terminal chat, the tests and later the interface."""
+"""The public entry point, used by the terminal chat, the web interface, the scripts and the tests."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from langgraph.checkpoint.memory import InMemorySaver
 
 from .config import Settings
-from .graphs import build_agent_graph
+from .graphs import GRAPHS
 from .graphs.single import RunContext
 from .llm import BudgetExceeded, LLMClient, Meter, build_chat_model
 from .tools.registry import default_tools
@@ -16,8 +16,9 @@ class MediGuideAssistant:
     def __init__(self, settings: Settings = None, llm=None, tools: dict = None):
         self.settings = settings or Settings.from_env()
         self.model = llm or build_chat_model(self.settings)
-        self.tools = tools if tools is not None else default_tools(self.settings)
-        self.graph = build_agent_graph(checkpointer=InMemorySaver())
+        self.tools = tools if tools is not None else default_tools(
+            self.settings, medicines=self.settings.architecture == "multi")
+        self.graph = GRAPHS[self.settings.architecture](checkpointer=InMemorySaver())
 
     def warm_up(self) -> list:
         """Load the model and the document index now rather than during the first question.

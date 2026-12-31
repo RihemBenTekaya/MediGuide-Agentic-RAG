@@ -1,12 +1,21 @@
 """Tables and charts from evaluation/results.jsonl:  python scripts/report_charts.py
 
-Writes evaluation/summary.md, evaluation/equal_sources.png, evaluation/by_question_type.png, evaluation/cost.png.
+Quality is measured in two ways:
+- expected facts (evaluation/questions.json): keywords looked for by code;
+- a review of each answer against its evidence (evaluation/review.json), with a grade and the error found.
+  grade 2: every part answered correctly; 1: partly; 0: not answered or mainly wrong.
+  error: a claim that is false or that its passages do not support, even in a correct answer.
+
+Response times are only comparable when all the answers come from one run, with nothing else using the computer.
+
+Writes evaluation/summary.md, equal_sources.png, by_question_type.png, cost.png and architectures.png.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 import matplotlib
 
@@ -14,8 +23,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 FOLDER = Path(__file__).resolve().parent.parent / "evaluation"
-NAMES = {"classic": "Classic RAG", "agent_docs": "Agent, documents only", "agent_full": "Agent, all sources"}
-COLORS = {"classic": "#257de0", "agent_docs": "#f47230", "agent_full": "#00b894"}
+NAMES = {"classic": "Classic RAG", "agent_docs": "Agent, documents only", "agent_full": "Agent, all sources",
+         "multi": "Multi-agent, all sources", "multi_med": "Multi-agent + medicines agent"}
+COLORS = {"classic": "#257de0", "agent_docs": "#f47230", "agent_full": "#00b894", "multi": "#7b4fc9",
+          "multi_med": "#c2407a"}
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 GROUPS = ["documents", "complex documents", "SQL", "web", "2-3 sources"]
 
@@ -23,26 +34,38 @@ plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Segoe UI"
                      "font.size": 10, "text.color": INK, "axes.labelcolor": MUTED,
                      "xtick.color": INK, "ytick.color": MUTED, "axes.edgecolor": GRID})
 
+TIME = "Time per question"
+
 # column title, value of one row, how to print it
 MEASURES = [
     ("Expected facts found", lambda r: 100 * r["facts"], "{:.0f}%"),
-    ("Relevance (judge, 1-5)", lambda r: r["judge"]["relevance"], "{:.1f}"),
-    ("Answers with a claim flagged as unsupported (judge)",
-     lambda r: 100 * bool(r["judge"]["unsupported_claim"].strip()), "{:.0f}%"),
+    ("Fully correct answers (review)", lambda r: 100 * (r["review"]["grade"] == 2), "{:.0f}%"),
+    ("Answers with a false or unsupported claim (review)", lambda r: 100 * bool(r["review"]["error"]), "{:.0f}%"),
     ("Answers with citations", lambda r: 100 * r["cited"], "{:.0f}%"),
     ("Right sources used", lambda r: 100 * r["right_sources"], "{:.0f}%"),
-    ("Time per question", lambda r: r["metrics"]["latency_s"], "{:.0f} s"),
+    (TIME, lambda r: r["metrics"]["latency_s"], "{:.0f} s"),
     ("Input tokens", lambda r: r["metrics"]["input_tokens"], "{:.0f}"),
     ("Output tokens", lambda r: r["metrics"]["output_tokens"], "{:.0f}"),
     ("Model calls", lambda r: r["metrics"]["llm_calls"], "{:.1f}"),
 ]
 
 
+def body(answer: str) -> str:
+    """The answer without the notices added by code."""
+    return re.split(r"\n\n(?:⚠️|ℹ️)", answer)[0]
+
+
+def fact_score(answer: str, facts: list) -> float:
+    text = re.sub(r"\[\d+\]", "", body(answer))      # a citation number is not a fact
+    return sum(bool(re.search(fact, text, re.IGNORECASE)) for fact in facts) / len(facts)
+
+
 def table(rows: list, systems: list) -> list:
     lines = ["| Mean per question | " + " | ".join(NAMES[s] for s in systems) + " |", "|---|" + "---|" * len(systems)]
     for title, value, style in MEASURES:
-        cells = [style.format(mean(value(r) for r in rows if r["system"] == s)) for s in systems]
-        lines.append(f"| {title} | " + " | ".join(cells) + " |")
+        for label, average in [(title, mean)] + ([(f"{title}, median", median)] if title == TIME else []):
+            cells = [style.format(average(value(r) for r in rows if r["system"] == s)) for s in systems]
+            lines.append(f"| {label} | " + " | ".join(cells) + " |")
     return lines
 
 
@@ -80,43 +103,58 @@ def finish(figure, axis, title, path):
 
 def main() -> None:
     rows = [json.loads(line) for line in (FOLDER / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    facts = {q["id"]: q["facts"] for q in json.loads((FOLDER / "questions.json").read_text(encoding="utf-8"))}
+    reviews = json.loads((FOLDER / "review.json").read_text(encoding="utf-8"))
+    for r in rows:
+        r["facts"] = fact_score(r["answer"], facts[r["id"]])
+        r["review"] = reviews.get(f"{r['id']}/{r['system']}")
     failed = [r for r in rows if r["status"] == "error"]
     rows = [r for r in rows if r["status"] != "error"]
-    if any("judge" not in r for r in rows):
-        sys.exit("Some answers are not judged yet: run scripts/compare.py again.")
+    if missing := [f"{r['id']}/{r['system']}" for r in rows if not r["review"]]:
+        sys.exit("Not reviewed yet in evaluation/review.json: " + ", ".join(missing))
+    medicines = [r for r in rows if r["group"] == "medicines"]      # asked only to the multi-agent
+    rows = [r for r in rows if r["group"] != "medicines"]
     documents = [r for r in rows if "documents" in r["group"]]
     count, doc_count = len({r["id"] for r in rows}), len({r["id"] for r in documents})
-    two = ["classic", "agent_full"]
+    two, three = ["classic", "agent_full"], ["classic", "agent_full", "multi"]
 
     lines = ["# Classic RAG vs Agentic RAG", "", f"Model: {rows[0]['model']}. {count} questions, one run each. "
              f"Technical errors: {len(failed)}.", "",
+             "The review (grades and errors) was done by an AI assistant that read each answer against its passages. "
+             "Check it before relying on it.", "",
              f"## 1. Equal sources: documents only ({doc_count} questions)", "", *table(documents, list(NAMES)[:2]), "",
              f"## 2. Added value of SQL and web (all {count} questions)", "", *table(rows, two), "",
-             "## 3. Expected facts found, by type of question", "",
-             "| Type | Questions | Classic RAG | Agent, all sources |", "|---|---|---|---|"]
-    by_group = {s: [] for s in two}
+             f"## 3. One agent or several (all {count} questions, same three sources)", "",
+             *table(rows, ["agent_full", "multi"]), "",
+             f"## 4. Added value of the medicines agent ({len({r['id'] for r in medicines})} questions about medicines)", "",
+             *table(medicines, ["multi", "multi_med"]), "",
+             "## 5. Expected facts found, by type of question", "",
+             "| Type | Questions | " + " | ".join(NAMES[s] for s in three) + " |", "|---|---|---|---|---|"]
+    by_group = {s: [] for s in three}
     for group in GROUPS:
-        for s in two:
+        for s in three:
             by_group[s].append(100 * mean(r["facts"] for r in rows if r["group"] == group and r["system"] == s))
         n = sum(r["group"] == group and r["system"] == "classic" for r in rows)
-        lines.append(f"| {group} | {n} | {by_group['classic'][-1]:.0f}% | {by_group['agent_full'][-1]:.0f}% |")
-    lines += ["", "## 4. Every answer", "", "| Question | System | Status | Sources | Facts | Relevance | Time | Calls |",
-              "|---|---|---|---|---|---|---|---|"]
-    for r in sorted(rows, key=lambda r: r["id"]):
-        lines.append(f"| {r['question']} | {NAMES[r['system']]} | {r['status']} | {', '.join(r['used']) or '-'} | "
-                     f"{100 * r['facts']:.0f}% | {r['judge']['relevance']} | {r['metrics']['latency_s']:.0f} s | "
-                     f"{r['metrics']['llm_calls']} |")
+        lines.append(f"| {group} | {n} | " + " | ".join(f"{by_group[s][-1]:.0f}%" for s in three) + " |")
+    lines += ["", "## 6. Every answer", "",
+              "| Question | System | Sources | Facts | Grade | Error found | Time | Calls |", "|---|---|---|---|---|---|---|---|"]
+    for r in sorted(rows + medicines, key=lambda r: r["id"]):
+        lines.append(f"| {r['question']} | {NAMES[r['system']]} | {', '.join(r['used']) or '-'} | "
+                     f"{100 * r['facts']:.0f}% | {r['review']['grade']}/2 | {r['review']['error'] or r['review'].get('note') or '-'} | "
+                     f"{r['metrics']['latency_s']:.0f} s | {r['metrics']['llm_calls']} |")
     (FOLDER / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    panels(documents, list(NAMES)[:2], ["Expected facts found", "Relevance (judge, 1-5)", "Time per question", "Model calls"],
+    panels(documents, list(NAMES)[:2], ["Expected facts found", "Fully correct answers (review)", TIME, "Model calls"],
            f"Equal sources: documents only ({doc_count} questions)", "equal_sources.png")
-    panels(rows, two, ["Time per question", "Input tokens", "Output tokens", "Model calls"],
+    panels(rows, two, [TIME, "Input tokens", "Output tokens", "Model calls"],
            f"Cost per question, all {count} questions", "cost.png")
-    figure, axis = plt.subplots(figsize=(9, 4.2))
+    panels(rows, ["agent_full", "multi"], ["Expected facts found", "Fully correct answers (review)", TIME, "Input tokens"],
+           f"One agent or several, all {count} questions", "architectures.png")
+    figure, axis = plt.subplots(figsize=(10, 4.2))
     bars(axis, GROUPS, by_group, "{:.0f}%", top=112)
     axis.set_yticks(range(0, 101, 25), [f"{v}%" for v in range(0, 101, 25)])
     finish(figure, axis, "Expected facts found, by type of question", "by_question_type.png")
-    print("\n".join(lines[:44]))
+    print("\n".join(lines[:70]))
 
 
 if __name__ == "__main__":

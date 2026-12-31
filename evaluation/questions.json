@@ -2,16 +2,19 @@
   {"id": "doc1", "group": "documents", "question": "What are the symptoms of anemia?", "facts": ["fatigue|tired", "short(ness)? of breath|breathless", "pale", "dizz"]},
   {"id": "doc2", "group": "documents", "question": "How can I prevent high blood pressure?", "facts": ["weight", "salt|sodium", "physical(ly)? activ|exercise", "smok|alcohol"]},
   {"id": "doc3", "group": "documents", "question": "What is hemophilia?", "facts": ["clot", "bleed", "inherit|genetic"]},
-  {"id": "doc4", "group": "documents", "question": "Quels sont les symptômes du diabète ?", "facts": ["soif", "urin", "fatigu", "vision|vue|flou"]},
+  {"id": "doc4", "group": "documents", "question": "Quels sont les symptômes du diabète ?", "facts": ["soif", "urin|miction", "fatigu", "vision|vue|flou"]},
   {"id": "doc5", "group": "documents", "question": "What are the treatments for Parkinson's disease?", "facts": ["levodopa", "deep brain stimulation|surgery", "no cure|cannot be cured|not curable"]},
   {"id": "cplx1", "group": "complex documents", "question": "What is the difference between type 1 and type 2 diabetes, in their causes and their treatment?", "facts": ["immune", "resist|not use insulin|use insulin (well|properly)", "insulin (injection|shot|therapy|pump)|(take|taking|need) insulin", "diet|eating|physical activity|exercise|weight"]},
   {"id": "cplx2", "group": "complex documents", "question": "Which symptoms do anemia and hypothyroidism have in common?", "facts": ["fatigue|tired", "cold"]},
   {"id": "sql1", "group": "SQL", "question": "Which doctor in Sousse treats anemia, and what is the fee?", "facts": ["Karim", "\\b80\\b"], "needs": ["sql"]},
   {"id": "sql2", "group": "SQL", "question": "What is the average fee of the cardiologists in the directory?", "facts": ["\\b88\\b"], "needs": ["sql"]},
   {"id": "sql3", "group": "SQL", "question": "How many doctors in Tunis speak English?", "facts": ["\\b(5|five)\\b"], "needs": ["sql"]},
-  {"id": "web1", "group": "web", "question": "What are the latest WHO news about diabetes in 2026?", "facts": ["2026"], "needs": ["web"]},
+  {"id": "web1", "group": "web", "question": "What are the latest WHO news about diabetes in 2026?", "facts": ["guideline"], "needs": ["web"]},
   {"id": "web2", "group": "web", "question": "Search the web: which malaria vaccines are recommended by the WHO today?", "facts": ["R21", "RTS,? ?S|Mosquirix"], "needs": ["web"]},
   {"id": "mix1", "group": "2-3 sources", "question": "What are the symptoms of asthma, and which doctor in Tunis treats it?", "facts": ["wheez", "cough", "Nour"], "needs": ["documents", "sql"]},
   {"id": "mix2", "group": "2-3 sources", "question": "What is psoriasis, and what is the fee of the dermatologist in Sfax?", "facts": ["skin", "scal|itch|patch", "\\b65\\b"], "needs": ["documents", "sql"]},
-  {"id": "mix3", "group": "2-3 sources", "question": "What are the symptoms of migraine, which neurologist works in Sousse, and what is the recent news on the web about migraine treatments?", "facts": ["headache|pain", "nausea|light", "Nour"], "needs": ["documents", "sql", "web"]}
+  {"id": "mix3", "group": "2-3 sources", "question": "What are the symptoms of migraine, which neurologist works in Sousse, and what is the recent news on the web about migraine treatments?", "facts": ["headache|pain", "nausea|light", "Nour", "CGRP|gepant|triptan|approv|new (drug|medication|treatment)|clinical trial"], "needs": ["documents", "sql", "web"]},
+  {"id": "med1", "group": "medicines", "question": "What are the side effects of ibuprofen?", "facts": ["bleed|ulcer", "allerg|heart|stroke"], "needs": ["medicines"]},
+  {"id": "med2", "group": "medicines", "question": "Can ibuprofen be taken with warfarin?", "facts": ["bleed", "doctor|pharmacist|professional"], "needs": ["medicines"]},
+  {"id": "med3", "group": "medicines", "question": "What are the warnings on the metformin leaflet?", "facts": ["lactic acidosis", "kidney|renal"], "needs": ["medicines"]}
 ]

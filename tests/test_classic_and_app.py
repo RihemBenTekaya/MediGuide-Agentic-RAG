@@ -52,9 +52,11 @@ def app(monkeypatch):
     import streamlit as st
 
     class Fake(assistant_module.MediGuideAssistant):
-        def __init__(self):
-            llm = FakeLLM(agent=[call("query_database", "hematologist"), "Dr X [1]."])
-            super().__init__(Settings(reflection=False, scope_check=False), llm=llm, tools=ALL)
+        def __init__(self, settings, llm=None, tools=None):
+            llm = llm or FakeLLM(agent=[call("query_database", "hematologist"), "Dr X [1]."],
+                                 orchestrator=['{"documents": "Anemia", "sql": "Hematologists"}'])
+            super().__init__(Settings(reflection=False, scope_check=False, architecture=settings.architecture),
+                             llm=llm, tools=tools or ALL)
 
         def warm_up(self):
             return []
@@ -79,3 +81,11 @@ def test_app_shows_emergencies_and_can_start_over(app):
     assert any("190" in e.value for e in app.error)
     next(b for b in app.button if b.label == "New conversation").click().run()
     assert not app.error and not app.exception
+
+
+def test_app_multi_agent_mode(app):
+    app.radio[0].set_value("Agentic RAG (multi-agent)").run()
+    app.chat_input[0].set_value("What is anemia, and who treats it?").run()
+    assert not app.exception
+    assert any("Orchestrator delegates" in t.value and "Hematologists" in t.value for t in app.text)
+    assert "Sources (2)" in [e.label for e in app.expander]
