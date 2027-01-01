@@ -345,7 +345,7 @@ batch_size = 16  # Reduce from 32
 
 ---
 
-## 📚 Dataset Information
+## Dataset Information
 
 ### MedQuAD Dataset
 

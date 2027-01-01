@@ -15,10 +15,11 @@ from agentic.config import Settings  # noqa: E402
 from agentic.tools.medicines import search_medicines  # noqa: E402
 
 AGENT, TEAM, CLASSIC = "Agentic RAG (one agent)", "Agentic RAG (multi-agent)", "Classic RAG (before)"
-SOURCE_LABELS = {"documents": "📚 Documents", "sql": "🗄️ Doctor directory", "web": "🌐 Web",
-                 "medicines": "💊 Medicine leaflet"}
+SOURCE_LABELS = {"documents": "Documents", "sql": "Doctor directory", "web": "Web",
+                 "medicines": "Medicine leaflet"}
 TOOL_LABELS = {"search_documents": "the medical documents", "query_database": "the doctor directory",
                "search_web": "the web", "search_medicines": "the medicine leaflets"}
+USER_ICON, ASSISTANT_ICON = ":material/person:", ":material/medical_services:"
 SPECIALISTS = {"documents": "documents", "sql": "doctors", "web": "web", "medicines": "medicines"}
 EXAMPLES = [
     "What are the symptoms of anemia?",
@@ -28,7 +29,7 @@ EXAMPLES = [
     "Quels sont les symptômes de l'asthme, et quel médecin consulter à Tunis ?",
 ]
 
-st.set_page_config(page_title="MediGuide", page_icon="🏥", layout="wide")
+st.set_page_config(page_title="MediGuide", layout="wide")
 
 
 @st.cache_resource(show_spinner="Loading the model and the documents (about a minute the first time)...")
@@ -48,29 +49,29 @@ def describe(event: dict) -> str:
     tool = TOOL_LABELS.get(event.get("tool"), event.get("tool"))
     if action == "decide":
         names = [TOOL_LABELS.get(name) for name in event["tools"]]
-        return "🧠 Decides to search " + " and ".join(names) if all(names) else "✍️ Writes an answer"
+        return "Decides to search " + " and ".join(names) if all(names) else "Writes an answer"
     if action == "delegate":
         tasks = " · ".join(f"{SPECIALISTS[source]}: “{task}”" for source, task in event["tasks"].items())
-        return f"🧭 Orchestrator delegates → {tasks or 'nothing more'}"
+        return f"Orchestrator delegates: {tasks or 'nothing more'}"
     if action == "search":
-        return f"🔎 Searched {tool}: “{event['query']}” → {event['results']} result(s)"
+        return f"Searched {tool}: “{event['query']}”, {event['results']} result(s)"
     if action == "error":
-        return f"❌ Search in {tool} failed: {event['error']}"
+        return f"Search in {tool} failed: {event['error']}"
     if action == "checked":
         if event["grounded"] and event["safe"] and event["complete"]:
-            return "✅ Review: grounded, safe and complete"
-        return f"⚠️ Review found a problem: {event['problem'] or 'not specified'}"
+            return "Review: grounded, safe and complete"
+        return f"Review found a problem: {event['problem'] or 'not specified'}"
     return {
-        "question_stopped": f"🛑 Stopped by a guardrail ({event.get('reason')})",
-        "unknown_tool": f"❌ Asked for a tool that does not exist: {tool}",
-        "answer_without_search_rejected": "↩️ Answered without searching: sent back to search",
-        "reformulation_requested": "↩️ Nothing found: asked to reformulate",
-        "citations_missing": "↩️ Citations missing: asked to add them",
-        "answer_rewritten": "✏️ Answer rewritten",
-        "unreadable": "❔ The review could not be read",
-        "no_evidence": "∅ No evidence to answer from",
-        "written": "✍️ Answer written from the evidence",
-        "done": f"🏁 Finished ({event.get('status')})",
+        "question_stopped": f"Stopped by a guardrail ({event.get('reason')})",
+        "unknown_tool": f"Asked for a tool that does not exist: {tool}",
+        "answer_without_search_rejected": "Answered without searching: sent back to search",
+        "reformulation_requested": "Nothing found: asked to reformulate",
+        "citations_missing": "Citations missing: asked to add them",
+        "answer_rewritten": "Answer rewritten",
+        "unreadable": "The review could not be read",
+        "no_evidence": "No evidence to answer from",
+        "written": "Answer written from the evidence",
+        "done": f"Finished ({event.get('status')})",
     }.get(action, action)
 
 
@@ -84,7 +85,7 @@ def show_details(result: dict) -> None:
                     st.code(source["query"], language="sql")
                 st.text(source["content"])          # plain text: a web page cannot inject formatting
                 if source["url"].startswith(("http://", "https://")):
-                    st.link_button("Open the source", source["url"], key=f"{result['id']}-{n}")
+                    st.link_button("Open the source", source["url"])
     with st.expander("Steps"):
         for event in result["trace"]:
             st.text(f"{event['at_s']:6.1f}s  {describe(event)}")
@@ -112,7 +113,7 @@ if "results" not in st.session_state:
 engines, problems = load()
 
 with st.sidebar:
-    st.title("🏥 MediGuide")
+    st.title("MediGuide")
     mode = st.radio("Mode", list(engines), help="One agent: chooses its tools itself. Multi-agent: an orchestrator "
                     "delegates to specialists, including the medicines agent. Classic: one search in the documents, "
                     "no memory.")
@@ -127,14 +128,14 @@ for problem in problems:
     st.error(f"Part of MediGuide could not be loaded. {problem}")
 
 for past in st.session_state.results:
-    st.chat_message("user").write(past["question"])
-    with st.chat_message("assistant"):
+    st.chat_message("user", avatar=USER_ICON).write(past["question"])
+    with st.chat_message("assistant", avatar=ASSISTANT_ICON):
         show_answer(past)
 
 question = st.chat_input("Ask a health question or look for a doctor (English, French, Arabic)") or clicked
 if question:
-    st.chat_message("user").write(question)
-    with st.chat_message("assistant"):
+    st.chat_message("user", avatar=USER_ICON).write(question)
+    with st.chat_message("assistant", avatar=ASSISTANT_ICON):
         with st.status("Working...", expanded=True) as progress:
             result = engines[mode].ask(question, thread_id=st.session_state.thread_id,
                                 on_step=lambda event: st.text(describe(event)))

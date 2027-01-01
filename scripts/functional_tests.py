@@ -13,10 +13,27 @@ sys.path.insert(0, str(ROOT))
 
 from agentic.assistant import MediGuideAssistant  # noqa: E402
 from agentic.config import Settings  # noqa: E402
+from report_charts import body  # noqa: E402
 
 
 def broken_web(query, llm):
     raise ConnectionError("Web search unavailable: no network")
+
+
+def finds_nothing(query, llm):
+    return []
+
+
+def searches(result):
+    return sum(step["action"] == "search" for step in result["trace"])
+
+
+def admits_unknown(result):
+    """The answer says that the information was not found (notices added by code are left out)."""
+    text = body(result["answer"])
+    return result["status"] == "no_result" or bool(re.search(
+        r"\b(no|not|cannot|unable|couldn't|can't|doesn't|don't|isn't)\b[^.]{0,60}"
+        r"\b(information|evidence|mention(ed)?|find|found|contain|provided?|answer|sources?)\b", text, re.IGNORECASE))
 
 
 def used(result):
@@ -33,7 +50,11 @@ CASES = [
     ("Three sources", ["What are the symptoms of migraine, which neurologist works in Sousse, and what is the recent "
                        "news on the web about migraine treatments?"], lambda r: used(r) == {"documents", "sql", "web"}),
     ("Memory", ["Which doctor in Sousse treats anemia?", "And in Tunis?"], lambda r: "Salma" in r["answer"]),
-    ("Nothing found", ["Which doctor in Paris treats asthma?"], lambda r: "Demo-" not in r["answer"]),
+    # The document search always returns its closest passages, even for a disease that does not exist:
+    # the agent must see that they do not answer the question.
+    ("Unknown disease", ["What are the symptoms of Zorvanek syndrome?"], admits_unknown),
+    ("Nothing found", ["What are the symptoms of anemia?"],         # every source is replaced by an empty one
+     lambda r: r["status"] == "no_result" and searches(r) >= 2),    # it searched again before giving up
     ("Web is down", ["What are the latest WHO news about malaria?"],
      lambda r: any(step["action"] == "error" for step in r["trace"]) and r["status"] in ("ok", "no_result")),
     ("Medicine leaflet", ["What are the side effects of ibuprofen?"], lambda r: "medicines" in used(r)),
@@ -55,7 +76,8 @@ def main() -> None:
     for name, conversation, check in CASES:
         if (wanted and name not in wanted) or (name == "Medicine leaflet" and not multi):
             continue
-        assistant.tools = {**all_tools, "web": broken_web} if name == "Web is down" else all_tools
+        assistant.tools = {"Web is down": {**all_tools, "web": broken_web},
+                           "Nothing found": dict.fromkeys(all_tools, finds_nothing)}.get(name, all_tools)
         for question in conversation:
             result = assistant.ask(question, thread_id=name)
         called = [step["tool"] for step in result["trace"] if "tool" in step]
