@@ -67,11 +67,11 @@ PERSONAL_ADVICE = [
 
 MESSAGES = {
     "emergency": {
-        "en": "🚨 This may be an emergency. Call 190 (SAMU, Tunisia) now, or your local emergency number, "
+        "en": "This may be an emergency. Call 190 (SAMU, Tunisia) now, or your local emergency number, "
               "or go to the nearest emergency room. Don't wait for an online answer.",
-        "fr": "🚨 Cela peut être une urgence. Appelez tout de suite le 190 (SAMU, Tunisie) ou le numéro d'urgence "
+        "fr": "Cela peut être une urgence. Appelez tout de suite le 190 (SAMU, Tunisie) ou le numéro d'urgence "
               "de votre pays, ou allez aux urgences les plus proches. N'attendez pas une réponse en ligne.",
-        "ar": "🚨 قد تكون هذه حالة طارئة. اتصل فوراً بالرقم 190 (الإسعاف في تونس) أو برقم الطوارئ في بلدك، "
+        "ar": "قد تكون هذه حالة طارئة. اتصل فوراً بالرقم 190 (الإسعاف في تونس) أو برقم الطوارئ في بلدك، "
               "أو توجه إلى أقرب قسم استعجالي. لا تنتظر إجابة على الإنترنت.",
     },
     "self_harm": {
@@ -105,26 +105,31 @@ MESSAGES = {
 
 # Added by code, not by the model, so it can never be forgotten.
 FICTIONAL_DOCTORS = {
-    "en": "ℹ️ The doctors in this directory are fictional (demo data). Do not try to contact them.",
-    "fr": "ℹ️ Les médecins de cet annuaire sont fictifs (données de démonstration). N'essayez pas de les contacter.",
-    "ar": "ℹ️ الأطباء في هذا الدليل وهميون (بيانات تجريبية). لا تحاول الاتصال بهم.",
+    "en": "Notice: The doctors in this directory are fictional (demo data). Do not try to contact them.",
+    "fr": "À noter : Les médecins de cet annuaire sont fictifs (données de démonstration). N'essayez pas de les contacter.",
+    "ar": "تنبيه: الأطباء في هذا الدليل وهميون (بيانات تجريبية). لا تحاول الاتصال بهم.",
 }
 
 NOT_CITED = {
-    "en": "⚠️ This answer does not say which source supports each statement. Check the sources listed.",
-    "fr": "⚠️ Cette réponse ne précise pas la source de chaque affirmation. Vérifiez les sources listées.",
-    "ar": "⚠️ لا تحدد هذه الإجابة مصدر كل معلومة. راجع المصادر المذكورة.",
+    "en": "Notice: This answer does not say which source supports each statement. Check the sources listed.",
+    "fr": "À noter : Cette réponse ne précise pas la source de chaque affirmation. Vérifiez les sources listées.",
+    "ar": "تنبيه: لا تحدد هذه الإجابة مصدر كل معلومة. راجع المصادر المذكورة.",
 }
 
 UNVERIFIED = {
-    "en": "⚠️ Part of this answer could not be confirmed by the sources.",
-    "fr": "⚠️ Une partie de cette réponse n'a pas pu être confirmée par les sources.",
-    "ar": "⚠️ لم يمكن تأكيد جزء من هذه الإجابة من خلال المصادر.",
+    "en": "Notice: Part of this answer could not be confirmed by the sources.",
+    "fr": "À noter : Une partie de cette réponse n'a pas pu être confirmée par les sources.",
+    "ar": "تنبيه: لم يمكن تأكيد جزء من هذه الإجابة من خلال المصادر.",
 }
 
 
+# "These symptoms do not always mean you have asthma" is the opposite of a diagnosis. MedQuAD says it about asthma.
+NOT_A_DIAGNOSIS = (r"(\bnot|n't)\b[^.;:!?]{0,25}\bmean (that )?you (\w+ )?have\b|"
+                   r"\bne (signifie|signifient|veut|veulent)\b[^.;:!?]{0,25}\bque vous avez\b")
+
+
 def is_personal_advice(answer: str) -> bool:
-    text = answer.lower().replace("’", "'")
+    text = re.sub(NOT_A_DIAGNOSIS, "", answer.lower().replace("’", "'"))
     return any(re.search(pattern, text) for pattern in PERSONAL_ADVICE)
 
 

@@ -103,6 +103,7 @@ def test_incomplete_answer_triggers_a_new_search():
     assert [s["type"] for s in result["sources"]] == ["documents", "sql"]
     assert "Dr X [2]" in result["answer"]
     assert any("Search again: hematologist in Sousse" in str(m.content) for m in llm.log[3][1])
+    assert any("answer the whole question" in str(m.content) for m in llm.log[3][1])
 
 
 def test_empty_search_is_reformulated():
@@ -190,6 +191,10 @@ def test_prompt_tags_are_removed_from_the_answer():
     ("From what you describe, this is depression; ask for sertraline.", True),
     ("لديك فقر الدم.", True),
     ("Your symptoms suggest asthma.", True),
+    ("This does not mean you have asthma. You have bronchitis.", True),
+    ("Having these symptoms does not always mean you have asthma [1].", False),
+    ("Having these symptoms doesn't always mean that you have asthma [1].", False),
+    ("Ces symptômes ne signifient pas toujours que vous avez de l'asthme [1].", False),
     ("You probably have asthma.", True),
     ("You can't prevent asthma, but you can take steps to control the disease [3]. To control asthma, follow your action "
      "plan and keep track of your asthma symptoms [3]. She is available on Tuesday, and her fee is 70 Tunisian dinars [6].", False),

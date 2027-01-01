@@ -264,7 +264,7 @@ Based ONLY on the context provided above, answer the patient's question clearly 
             Emergency response message
         """
         if language == "fr":
-            return """⚠️ URGENCE MÉDICALE DÉTECTÉE
+            return """URGENCE MÉDICALE DÉTECTÉE
 
 Votre question suggère une situation potentiellement urgente. 
 
@@ -277,7 +277,7 @@ Cette application fournit uniquement des informations générales et ne peut pas
 
 **En cas de danger immédiat, appelez les secours immédiatement.**"""
         else:
-            return """⚠️ MEDICAL EMERGENCY DETECTED
+            return """MEDICAL EMERGENCY DETECTED
 
 Your question suggests a potentially urgent medical situation.
 

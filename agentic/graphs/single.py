@@ -40,9 +40,9 @@ OUT_OF_SCOPE = {
     "ar": "يمكنني المساعدة فقط في الأسئلة الصحية وإيجاد طبيب.",
 }
 DISCLAIMER = {
-    "en": "⚠️ Educational information only, not a diagnosis. Ask a health professional.",
-    "fr": "⚠️ Information éducative, pas un diagnostic. Consultez un professionnel de santé.",
-    "ar": "⚠️ معلومات تثقيفية فقط وليست تشخيصاً. استشر مختصاً في الصحة.",
+    "en": "Notice: Educational information only, not a diagnosis. Ask a health professional.",
+    "fr": "À noter : Information éducative, pas un diagnostic. Consultez un professionnel de santé.",
+    "ar": "تنبيه: معلومات تثقيفية فقط وليست تشخيصاً. استشر مختصاً في الصحة.",
 }
 
 
@@ -259,6 +259,8 @@ def review(state: AgentState, config: RunnableConfig):
             update["unverified"] = True
     elif not complete and again and ctx.llm.calls_left() >= 3 and state["steps"] < ctx.settings.max_agent_steps:
         hint = f"Part of the question is not answered yet. {problem} Search again" + (f": {query}" if query else ".")
+        # Without this, the next answer covers only the missing part and forgets the rest.
+        hint += "\nThen answer the whole question in one reply, including the parts you already answered."
         update.update(next="agent", draft="", messages=state["messages"] + [HumanMessage(hint)])
 
     event = ctx.event("review", "checked" if verdict else "unreadable", grounded=grounded, safe=safe,
@@ -285,7 +287,7 @@ def finalize(state: AgentState, config: RunnableConfig):
         # A broken source (missing index, no network) must not look like "nothing exists".
         errors = [step["error"] for step in state["trace"] if step["action"] == "error"]
         if errors:
-            reply += f"\n\n⚠️ {errors[-1][:300]}"
+            reply += f"\n\nNotice: {errors[-1][:300]}"
     else:
         # Drop citation numbers that do not point to a source.
         total = len(state["sources"])

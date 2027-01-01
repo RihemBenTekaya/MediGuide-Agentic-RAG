@@ -53,8 +53,8 @@ MEASURES = [
 
 
 def body(answer: str) -> str:
-    """The answer without the notices added by code."""
-    return re.split(r"\n\n(?:⚠️|ℹ️)", answer)[0]
+    """The answer without the notices added by code (the saved answers of the comparison start them with a symbol)."""
+    return re.split(r"\n\n(?:\u26A0|\u2139|Notice: |À noter : |تنبيه: )", answer)[0]
 
 
 def fact_score(answer: str, facts: list) -> float:
