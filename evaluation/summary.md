@@ -9,7 +9,8 @@ The review (grades and errors) was done by an AI assistant that read each answer
 | Mean per question | Classic RAG | Agent, documents only |
 |---|---|---|
 | Expected facts found | 75% | 73% |
-| Fully correct answers (review) | 71% | 43% |
+| Complete answers (review) | 71% | 43% |
+| Complete answers without any error (review) | 71% | 14% |
 | Answers with a false or unsupported claim (review) | 29% | 86% |
 | Answers with citations | 100% | 100% |
 | Right sources used | 100% | 100% |
@@ -24,7 +25,8 @@ The review (grades and errors) was done by an AI assistant that read each answer
 | Mean per question | Classic RAG | Agent, all sources |
 |---|---|---|
 | Expected facts found | 44% | 79% |
-| Fully correct answers (review) | 33% | 53% |
+| Complete answers (review) | 33% | 53% |
+| Complete answers without any error (review) | 33% | 40% |
 | Answers with a false or unsupported claim (review) | 13% | 53% |
 | Answers with citations | 60% | 93% |
 | Right sources used | 47% | 93% |
@@ -39,7 +41,8 @@ The review (grades and errors) was done by an AI assistant that read each answer
 | Mean per question | Agent, all sources | Multi-agent, all sources |
 |---|---|---|
 | Expected facts found | 79% | 89% |
-| Fully correct answers (review) | 53% | 60% |
+| Complete answers (review) | 53% | 60% |
+| Complete answers without any error (review) | 40% | 47% |
 | Answers with a false or unsupported claim (review) | 53% | 40% |
 | Answers with citations | 93% | 100% |
 | Right sources used | 93% | 100% |
@@ -54,7 +57,8 @@ The review (grades and errors) was done by an AI assistant that read each answer
 | Mean per question | Multi-agent, all sources | Multi-agent + medicines agent |
 |---|---|---|
 | Expected facts found | 33% | 50% |
-| Fully correct answers (review) | 33% | 67% |
+| Complete answers (review) | 33% | 67% |
+| Complete answers without any error (review) | 33% | 67% |
 | Answers with a false or unsupported claim (review) | 67% | 0% |
 | Answers with citations | 100% | 67% |
 | Right sources used | 0% | 100% |

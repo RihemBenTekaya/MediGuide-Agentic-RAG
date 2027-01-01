@@ -3,7 +3,7 @@
 Quality is measured in two ways:
 - expected facts (evaluation/questions.json): keywords looked for by code;
 - a review of each answer against its evidence (evaluation/review.json), with a grade and the error found.
-  grade 2: every part answered correctly; 1: partly; 0: not answered or mainly wrong.
+  grade 2: every part answered, sometimes with a minor error; 1: partly; 0: not answered or mainly wrong.
   error: a claim that is false or that its passages do not support, even in a correct answer.
 
 Response times are only comparable when all the answers come from one run, with nothing else using the computer.
@@ -39,7 +39,9 @@ TIME = "Time per question"
 # column title, value of one row, how to print it
 MEASURES = [
     ("Expected facts found", lambda r: 100 * r["facts"], "{:.0f}%"),
-    ("Fully correct answers (review)", lambda r: 100 * (r["review"]["grade"] == 2), "{:.0f}%"),
+    ("Complete answers (review)", lambda r: 100 * (r["review"]["grade"] == 2), "{:.0f}%"),
+    ("Complete answers without any error (review)",
+     lambda r: 100 * (r["review"]["grade"] == 2 and not r["review"]["error"]), "{:.0f}%"),
     ("Answers with a false or unsupported claim (review)", lambda r: 100 * bool(r["review"]["error"]), "{:.0f}%"),
     ("Answers with citations", lambda r: 100 * r["cited"], "{:.0f}%"),
     ("Right sources used", lambda r: 100 * r["right_sources"], "{:.0f}%"),
@@ -144,11 +146,11 @@ def main() -> None:
                      f"{r['metrics']['latency_s']:.0f} s | {r['metrics']['llm_calls']} |")
     (FOLDER / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    panels(documents, list(NAMES)[:2], ["Expected facts found", "Fully correct answers (review)", TIME, "Model calls"],
+    panels(documents, list(NAMES)[:2], ["Expected facts found", "Complete answers (review)", TIME, "Model calls"],
            f"Equal sources: documents only ({doc_count} questions)", "equal_sources.png")
     panels(rows, two, [TIME, "Input tokens", "Output tokens", "Model calls"],
            f"Cost per question, all {count} questions", "cost.png")
-    panels(rows, ["agent_full", "multi"], ["Expected facts found", "Fully correct answers (review)", TIME, "Input tokens"],
+    panels(rows, ["agent_full", "multi"], ["Expected facts found", "Complete answers (review)", TIME, "Input tokens"],
            f"One agent or several, all {count} questions", "architectures.png")
     figure, axis = plt.subplots(figsize=(10, 4.2))
     bars(axis, GROUPS, by_group, "{:.0f}%", top=112)
